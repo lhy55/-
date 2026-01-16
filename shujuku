@@ -1,1 +1,80 @@
+#include <iostream>
+#include <vector>
+#include <string>
+#include <fstream>
+#include <cstring>
 
+// 对接组员 1 的定义
+#define MAX_SIZE 1024
+struct RawRecord {
+    char data[MAX_SIZE]; // 仅存储实际字段数据（不含Flag）
+};
+
+class RecordManager {
+public:
+    // 1. 插入记录：手动拼接 1字节 Flag + 实际数据
+    bool InsertRecord(const std::string& tableName, const char* fieldData, int recordLength) {
+        std::ofstream outFile(tableName + ".dat", std::ios::binary | std::ios::app);
+        if (!outFile) return false;
+
+        char validFlag = 1; // 1 表示有效
+        outFile.write(&validFlag, 1);               // 先写 1 字节标志位
+        outFile.write(fieldData, recordLength);     // 再写实际数据
+        
+        outFile.close();
+        return true;
+    }
+
+    // 2. 查询所有记录：一次性返回给组员 5
+    // 注意：组员 5 拿到的是纯数据，不需要关心 Flag
+    std::vector<RawRecord> SelectAllRecords(const std::string& tableName, int recordLength) {
+        std::vector<RawRecord> results;
+        std::ifstream inFile(tableName + ".dat", std::ios::binary);
+        if (!inFile) return results;
+
+        char flag;
+        while (inFile.read(&flag, 1)) { // 先读 1 字节标志
+            RawRecord record;
+            // 接着读实际长度的数据
+            if (inFile.read(record.data, recordLength)) {
+                if (flag == 1) { // 只把有效的记录放入 vector
+                    results.push_back(record);
+                }
+            }
+        }
+
+        inFile.close();
+        return results;
+    }
+
+    // 3. 逻辑删除：根据行号定位
+    // 物理偏移量 = 行号 * (1 + recordLength)
+    bool DeleteRecord(const std::string& tableName, int rowIndex, int recordLength) {
+        std::fstream file(tableName + ".dat", std::ios::binary | std::ios::in | std::ios::out);
+        if (!file) return false;
+
+        // 定位到该行开头的 Flag 位置
+        long offset = (long)rowIndex * (1 + recordLength);
+        file.seekp(offset, std::ios::beg);
+
+        char deleteFlag = 0; // 0 表示已删除
+        file.write(&deleteFlag, 1);
+
+        file.close();
+        return true;
+    }
+
+    // 4. 更新记录
+    bool UpdateRecord(const std::string& tableName, int rowIndex, const char* newData, int recordLength) {
+        std::fstream file(tableName + ".dat", std::ios::binary | std::ios::in | std::ios::out);
+        if (!file) return false;
+
+        // 定位到数据开始的位置（跳过 Flag）
+        long offset = (long)rowIndex * (1 + recordLength) + 1;
+        file.seekp(offset, std::ios::beg);
+
+        file.write(newData, recordLength);
+        file.close();
+        return true;
+    }
+};
